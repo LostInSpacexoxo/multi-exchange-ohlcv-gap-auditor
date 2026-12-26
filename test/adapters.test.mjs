@@ -119,14 +119,20 @@ const cases = {
   ],
 };
 
-function intercept(venue, requests) {
+function intercept(venue, requests, cachedMetadata = false) {
   const [host, path, response] = cases[venue];
   const scope = nock('https://' + host);
   const post = venue === 'hyperliquid';
   if (post) {
-    scope.post(path, { type: 'allPerpMetas' }).reply(200, [{ universe: [{ name: 'BTC' }] }]);
-    scope.post(path, { type: 'spotMeta' }).reply(200, { tokens: [], universe: [] });
-    scope.post(path, { type: 'perpDexs' }).reply(200, [null]);
+    scope
+      .post(path, { type: 'allPerpMetas' })
+      .optionally(cachedMetadata)
+      .reply(200, [{ universe: [{ name: 'BTC' }] }]);
+    scope
+      .post(path, { type: 'spotMeta' })
+      .optionally(cachedMetadata)
+      .reply(200, { tokens: [], universe: [] });
+    scope.post(path, { type: 'perpDexs' }).optionally(cachedMetadata).reply(200, [null]);
   }
   (post ? scope.post(path) : scope.get(path).query(true)).reply(200, function (uri, body) {
     requests.push({ headers: this.req.headers, uri, body });
@@ -214,4 +220,36 @@ test('common completed window, reverse ordering and partial venue failures acros
     }
   }
   assert.ok(nock.isDone());
+});
+
+test('default selection invokes each real SDK and aligns ten five-minute markets', async (ctx) => {
+  const methods = {
+    gateio: [Gate, 'getSpotCandles', 'interval', '5m'],
+    kucoin: [KuCoin, 'getKlines', 'type', '5min'],
+    coinbase: [Coinbase, 'getPublicProductCandles', 'granularity', 'FIVE_MINUTE'],
+    hyperliquid: [Hyperliquid, 'getCandles', 'interval', '5m'],
+    kraken: [Kraken, 'getCandles', 'interval', 5],
+    htx: [HTX, 'getKlines', 'period', '5min'],
+    binance: [Binance, 'getKlines', 'interval', '5m'],
+    bybit: [Bybit, 'getKline', 'interval', '5'],
+    okx: [OKX, 'getCandles', 'bar', '5m'],
+    bitget: [Bitget, 'getSpotCandles', 'granularity', '5min'],
+  };
+  const checks = exchanges.map((venue) => {
+    const [Client, method, key, period] = methods[venue];
+    const spy = ctx.mock.method(Client.prototype, method);
+    const scope = intercept(venue, [], true);
+    return () => {
+      assert.equal(spy.mock.callCount(), 1, venue);
+      assert.equal(spy.mock.calls[0].arguments[0][key], period, venue);
+      scope.done();
+    };
+  });
+  const result = await auditLive({ timeframe: '5m', limit: 1, now: t + 300000 });
+  for (const check of checks) check();
+  assert.equal(result.venues.length, 10);
+  assert.equal(result.pairs.length, 45);
+  assert.deepEqual(result.medians, [{ symbol, timestamp: t, close: 101 }]);
+  assert.equal(result.score, 100);
+  assert.equal(result.pass, true);
 });
