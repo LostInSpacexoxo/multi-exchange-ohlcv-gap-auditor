@@ -111,3 +111,20 @@ test('rejects invalid options and timestamps and compresses long holes', () => {
   assert.throws(() => single([bar(0)], { start: 1 }));
   assert.equal(single([bar(0), bar(10000000)]).issues[0].count, 9999999);
 });
+
+test('venue rollups average symbol scores and stale age does not change historical quality', () => {
+  const inputs = [series([bar(0)]), series([bar(0, 0)], 'a', 'ETH/USDT'), series([bar(0)], 'b')];
+  const result = audit(inputs, { now: 60000 });
+  assert.deepEqual(result.venues, [
+    { venue: 'a', score: 50, pass: false },
+    { venue: 'b', score: 100, pass: true },
+  ]);
+  assert.deepEqual(audit(inputs, { now: 900000 }).venues, result.venues);
+  assert.equal(result.score, 75);
+});
+
+test('off-grid observations cannot give a complete grid a perfect score', () => {
+  const item = single([bar(0), bar(0.5), bar(1)]);
+  assert.equal(item.score, 50);
+  assert.equal(item.pass, false);
+});

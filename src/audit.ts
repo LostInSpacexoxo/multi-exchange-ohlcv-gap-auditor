@@ -98,7 +98,7 @@ function inspect(input: Series, start: number, end: number, now: number, config:
     score: 0,
     pass: false,
   };
-  return { report, closes };
+  return { report, closes, aligned };
 }
 
 type Inspected = ReturnType<typeof inspect>;
@@ -185,27 +185,38 @@ export function audit(inputs: readonly Series[], options: AuditOptions = {}): Au
   const result: AuditReport = {
     timeframe: config.timeframe,
     series: [],
+    venues: [],
     medians: [],
     pairs: [],
     score: 0,
     pass: true,
   };
+  const venues = new Map<string, SeriesReport[]>();
   for (const group of groups.values()) {
     const { start, end } = bounds(group, config.step, options);
     const checked = group.map((s) => inspect(s, start, end, now, config));
     compare(checked, result, config.maxDivergenceBps);
-    for (const { report } of checked) {
+    for (const { report, aligned } of checked) {
       const defects = new Set(
         report.issues
-          .filter((i) => i.code !== 'gap' && i.timestamp % config.step === 0)
-          .map((i) => i.timestamp),
+          .filter((i) => i.code !== 'gap' && i.code !== 'stale')
+          .map((i) => i.timestamp - (i.timestamp % config.step))
+          .filter((time) => aligned.has(time)),
       );
       report.score = Math.round((100 * (report.present - defects.size)) / report.expected);
       report.pass = !report.error && !report.issues.some((i) => critical.has(i.code));
+      const reports = venues.get(report.venue) ?? [];
+      reports.push(report);
+      venues.set(report.venue, reports);
       result.series.push(report);
       result.pass &&= report.pass;
     }
   }
-  result.score = Math.round(result.series.reduce((sum, s) => sum + s.score, 0) / result.series.length);
+  const average = (items: { score: number }[]) =>
+    Math.round(items.reduce((sum, s) => sum + s.score, 0) / items.length);
+  for (const [venue, reports] of venues) {
+    result.venues.push({ venue, score: average(reports), pass: reports.every((r) => r.pass) });
+  }
+  result.score = average(result.venues);
   return result;
 }

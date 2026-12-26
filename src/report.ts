@@ -55,6 +55,7 @@ function csv(report: AuditReport) {
     );
   }
   append('overall', { score: report.score, pass: report.pass });
+  for (const venue of report.venues) append('venue', venue);
   for (const item of report.series) {
     append('series', item);
     for (const issue of item.issues)
@@ -93,6 +94,14 @@ export function formatReport(report: AuditReport, format: 'table' | 'csv' | 'jso
           (i.count === undefined ? '' : ` count=${i.count}`) +
           (i.value === undefined ? '' : ` value=${Number(i.value.toFixed(4))}`),
       );
+  }
+  if (report.venues.length < report.series.length) {
+    lines.push(
+      table([
+        ['VENUE', 'SCORE', 'RESULT'],
+        ...report.venues.map((v) => [v.venue, v.score, v.pass ? 'PASS' : 'FAIL']),
+      ]),
+    );
   }
   if (report.pairs.length)
     lines.push(

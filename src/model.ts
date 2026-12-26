@@ -81,6 +81,7 @@ export interface PairReport {
 export interface AuditReport {
   timeframe: Timeframe;
   series: SeriesReport[];
+  venues: { venue: string; score: number; pass: boolean }[];
   medians: { symbol: string; timestamp: number; close: number }[];
   pairs: PairReport[];
   score: number;
