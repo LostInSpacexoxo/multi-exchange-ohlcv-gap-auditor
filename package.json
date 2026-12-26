@@ -47,9 +47,9 @@
     "okx-api": "^3.4.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^20.19.43",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "nock": "^14.0.17",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
